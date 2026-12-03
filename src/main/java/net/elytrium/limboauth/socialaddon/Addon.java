@@ -70,7 +70,6 @@ import net.elytrium.limboauth.thirdparty.com.j256.ormlite.support.ConnectionSour
 import net.elytrium.limboauth.thirdparty.com.j256.ormlite.table.TableUtils;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.ComponentSerializer;
-import org.bstats.velocity.Metrics;
 import org.slf4j.Logger;
 
 @Plugin(
@@ -100,7 +99,6 @@ public class Addon {
 
   private final ProxyServer server;
   private final Logger logger;
-  private final Metrics.Factory metricsFactory;
   private final Path dataDirectory;
   private final LimboAuth plugin;
 
@@ -135,10 +133,9 @@ public class Addon {
 
   @Inject
   @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
-  public Addon(ProxyServer server, Logger logger, Metrics.Factory metricsFactory, @DataDirectory Path dataDirectory) {
+  public Addon(ProxyServer server, Logger logger, @DataDirectory Path dataDirectory) {
     this.server = server;
     this.logger = logger;
-    this.metricsFactory = metricsFactory;
     this.dataDirectory = dataDirectory;
 
     Optional<PluginContainer> container = this.server.getPluginManager().getPlugin("limboauth");
@@ -156,7 +153,6 @@ public class Addon {
   @Subscribe(order = PostOrder.NORMAL)
   public void onProxyInitialization(ProxyInitializeEvent event) throws SQLException {
     this.onReload();
-    this.metricsFactory.make(this, 14770);
     if (!UpdatesChecker.checkVersionByURL("https://raw.githubusercontent.com/Elytrium/LimboAuth-SocialAddon/master/VERSION", Settings.IMP.VERSION)) {
       this.logger.error("****************************************");
       this.logger.warn("The new LimboAuth update was found, please update.");
@@ -186,16 +182,19 @@ public class Addon {
     this.socialManager = new SocialManager(DiscordSocial::new, TelegramSocial::new, VKSocial::new);
     this.socialManager.start();
 
+    boolean defaultBlocked = Settings.IMP.MAIN.DEFAULT_BLOCKED;
+    boolean defaultTotpEnabled = Settings.IMP.MAIN.DEFAULT_TOTP_ENABLED;
+    boolean defaultNotifyEnabled = Settings.IMP.MAIN.DEFAULT_NOTIFY_ENABLED;
     this.keyboard = List.of(
         List.of(
             new AbstractSocial.ButtonItem(INFO_BTN, Settings.IMP.MAIN.STRINGS.INFO_BTN, AbstractSocial.ButtonItem.Color.PRIMARY)
         ),
         List.of(
-            new AbstractSocial.ButtonItem(BLOCK_BTN, Settings.IMP.MAIN.STRINGS.BLOCK_TOGGLE_BTN, AbstractSocial.ButtonItem.Color.SECONDARY),
-            new AbstractSocial.ButtonItem(TOTP_BTN, Settings.IMP.MAIN.STRINGS.TOGGLE_2FA_BTN, AbstractSocial.ButtonItem.Color.SECONDARY)
+            new AbstractSocial.ButtonItem(BLOCK_BTN, defaultBlocked ? Settings.IMP.MAIN.STRINGS.BLOCK_DISABLE_BTN : Settings.IMP.MAIN.STRINGS.BLOCK_ENABLE_BTN, defaultBlocked ? AbstractSocial.ButtonItem.Color.GREEN : AbstractSocial.ButtonItem.Color.RED),
+            new AbstractSocial.ButtonItem(TOTP_BTN, defaultTotpEnabled ? Settings.IMP.MAIN.STRINGS.DISABLE_2FA_BTN : Settings.IMP.MAIN.STRINGS.ENABLE_2FA_BTN, defaultTotpEnabled ? AbstractSocial.ButtonItem.Color.GREEN : AbstractSocial.ButtonItem.Color.RED)
         ),
         List.of(
-            new AbstractSocial.ButtonItem(NOTIFY_BTN, Settings.IMP.MAIN.STRINGS.TOGGLE_NOTIFICATION_BTN, AbstractSocial.ButtonItem.Color.SECONDARY)
+            new AbstractSocial.ButtonItem(NOTIFY_BTN, defaultNotifyEnabled ? Settings.IMP.MAIN.STRINGS.DISABLE_NOTIFICATION_BTN : Settings.IMP.MAIN.STRINGS.ENABLE_NOTIFICATION_BTN, defaultNotifyEnabled ? AbstractSocial.ButtonItem.Color.GREEN : AbstractSocial.ButtonItem.Color.RED)
         ),
         List.of(
             new AbstractSocial.ButtonItem(KICK_BTN, Settings.IMP.MAIN.STRINGS.KICK_BTN, AbstractSocial.ButtonItem.Color.RED),
@@ -363,6 +362,8 @@ public class Addon {
         location = "";
       }
 
+      this.updateKeyboard(player);
+
       this.socialManager.broadcastMessage(dbField, id, Placeholders.replace(Settings.IMP.MAIN.STRINGS.INFO_MSG,
               player.getLowercaseNickname(),
               server,
@@ -386,11 +387,13 @@ public class Addon {
 
       if (player.isBlocked()) {
         player.setBlocked(false);
+        this.updateKeyboard(player);
         this.socialManager.broadcastMessage(dbField, id,
             Placeholders.replace(Settings.IMP.MAIN.STRINGS.UNBLOCK_SUCCESS, player.getLowercaseNickname()), this.keyboard
         );
       } else {
         player.setBlocked(true);
+        this.updateKeyboard(player);
 
         this.plugin.removePlayerFromCache(player.getLowercaseNickname());
         this.server
@@ -416,11 +419,13 @@ public class Addon {
 
       if (player.isTotpEnabled()) {
         player.setTotpEnabled(false);
+        this.updateKeyboard(player);
         this.socialManager.broadcastMessage(dbField, id,
             Placeholders.replace(Settings.IMP.MAIN.STRINGS.TOTP_DISABLE_SUCCESS, player.getLowercaseNickname()), this.keyboard
         );
       } else {
         player.setTotpEnabled(true);
+        this.updateKeyboard(player);
         this.socialManager.broadcastMessage(dbField, id,
             Placeholders.replace(Settings.IMP.MAIN.STRINGS.TOTP_ENABLE_SUCCESS, player.getLowercaseNickname()), this.keyboard
         );
@@ -440,11 +445,13 @@ public class Addon {
 
       if (player.isNotifyEnabled()) {
         player.setNotifyEnabled(false);
+        this.updateKeyboard(player);
         this.socialManager.broadcastMessage(dbField, id,
             Placeholders.replace(Settings.IMP.MAIN.STRINGS.NOTIFY_DISABLE_SUCCESS, player.getLowercaseNickname()), this.keyboard
         );
       } else {
         player.setNotifyEnabled(true);
+        this.updateKeyboard(player);
         this.socialManager.broadcastMessage(dbField, id,
             Placeholders.replace(Settings.IMP.MAIN.STRINGS.NOTIFY_ENABLE_SUCCESS, player.getLowercaseNickname()), this.keyboard
         );
@@ -464,6 +471,7 @@ public class Addon {
       Optional<Player> proxyPlayer = this.server.getPlayer(player.getLowercaseNickname());
       this.plugin.removePlayerFromCache(player.getLowercaseNickname());
 
+      this.updateKeyboard(player);
       if (proxyPlayer.isPresent()) {
         proxyPlayer.get().disconnect(Addon.getSerializer().deserialize(Settings.IMP.MAIN.STRINGS.KICK_GAME_MESSAGE));
         this.socialManager.broadcastMessage(dbField, id,
@@ -505,6 +513,7 @@ public class Addon {
       updateBuilder.updateColumnValue(RegisteredPlayer.HASH_FIELD, RegisteredPlayer.genHash(newPassword));
       boolean updated = updateBuilder.update() != 0;
 
+      this.updateKeyboard(player);
       if (updated) {
         this.socialManager.broadcastMessage(dbField, id,
             Placeholders.replace(Settings.IMP.MAIN.STRINGS.RESTORE_MSG, player.getLowercaseNickname(), newPassword),
@@ -646,6 +655,30 @@ public class Addon {
     updateBuilder.where().eq(SocialPlayer.LOWERCASE_NICKNAME_FIELD, lowercaseNickname);
     updateBuilder.updateColumnValue(dbField, id);
     updateBuilder.update();
+  }
+
+  public void updateKeyboard(SocialPlayer player) {
+    boolean isBlocked = player.isBlocked();
+    boolean isTotpEnabled = player.isTotpEnabled();
+    boolean isNotifyEnabled = player.isNotifyEnabled();
+
+    this.keyboard = List.of(
+            List.of(
+                    new AbstractSocial.ButtonItem(INFO_BTN, Settings.IMP.MAIN.STRINGS.INFO_BTN, AbstractSocial.ButtonItem.Color.PRIMARY)
+            ),
+            List.of(
+                    new AbstractSocial.ButtonItem(BLOCK_BTN, isBlocked ? Settings.IMP.MAIN.STRINGS.BLOCK_DISABLE_BTN : Settings.IMP.MAIN.STRINGS.BLOCK_ENABLE_BTN, isBlocked ? AbstractSocial.ButtonItem.Color.GREEN : AbstractSocial.ButtonItem.Color.RED),
+                    new AbstractSocial.ButtonItem(TOTP_BTN, isTotpEnabled ?  Settings.IMP.MAIN.STRINGS.DISABLE_2FA_BTN : Settings.IMP.MAIN.STRINGS.ENABLE_2FA_BTN, isTotpEnabled ? AbstractSocial.ButtonItem.Color.GREEN : AbstractSocial.ButtonItem.Color.RED)
+            ),
+            List.of(
+                    new AbstractSocial.ButtonItem(NOTIFY_BTN, isNotifyEnabled ? Settings.IMP.MAIN.STRINGS.DISABLE_NOTIFICATION_BTN : Settings.IMP.MAIN.STRINGS.ENABLE_NOTIFICATION_BTN, isNotifyEnabled ? AbstractSocial.ButtonItem.Color.GREEN : AbstractSocial.ButtonItem.Color.RED)
+            ),
+            List.of(
+                    new AbstractSocial.ButtonItem(KICK_BTN, Settings.IMP.MAIN.STRINGS.KICK_BTN, AbstractSocial.ButtonItem.Color.SECONDARY),
+                    new AbstractSocial.ButtonItem(RESTORE_BTN, Settings.IMP.MAIN.STRINGS.RESTORE_BTN, AbstractSocial.ButtonItem.Color.SECONDARY),
+                    new AbstractSocial.ButtonItem(UNLINK_BTN, Settings.IMP.MAIN.STRINGS.UNLINK_BTN, AbstractSocial.ButtonItem.Color.SECONDARY)
+            )
+    );
   }
 
   public Integer getCode(String nickname) {

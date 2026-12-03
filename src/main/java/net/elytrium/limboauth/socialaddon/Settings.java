@@ -245,10 +245,10 @@ public class Settings extends YamlConfig {
       public String NOTIFY_ASK_VALIDATE_GAME = "{PRFX} You have 2FA enabled, check your social and validate your login!";
       public String NOTIFY_ASK_YES = "It's me";
       public String NOTIFY_ASK_NO = "It's not me";
-      public String NOTIFY_THANKS = "Thanks for verifying your login";
       public String NOTIFY_WARN = "You can always change your password using the 'Restore' button";
 
-      public String BLOCK_TOGGLE_BTN = "Toggle block";
+      public String BLOCK_ENABLE_BTN = "Enable block";
+      public String BLOCK_DISABLE_BTN = "Disable block";
       public String BLOCK_KICK_MESSAGE = "{PRFX} Your account was blocked by the Social";
       @Placeholders({"{NICKNAME}"})
       public String BLOCK_SUCCESS = "Account {NICKNAME} was successfully blocked";
@@ -288,8 +288,10 @@ public class Settings extends YamlConfig {
       public String TOTP_DISABLED = "Disabled";
 
       public String KICK_BTN = "Kick";
-      public String TOGGLE_NOTIFICATION_BTN = "Toggle notifications";
-      public String TOGGLE_2FA_BTN = "Toggle 2FA";
+      public String ENABLE_NOTIFICATION_BTN = "Enable notifications";
+      public String DISABLE_NOTIFICATION_BTN = "Disable notifications";
+      public String ENABLE_2FA_BTN = "Enable 2FA";
+      public String DISABLE_2FA_BTN = "Disable 2FA";
       public String UNLINK_BTN = "Unlink social";
       public String UNLINK_DISABLED = "Unlinking disabled";
       public String UNLINK_SUCCESS = "Unlink successful";

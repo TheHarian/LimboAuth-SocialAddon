@@ -99,6 +99,7 @@ public class LimboAuthListener {
       SocialPlayer player = this.queryPlayer(dbField, id);
 
       if (player != null && this.sessions.containsKey(player.getLowercaseNickname())) {
+        this.addon.updateKeyboard(player);
         this.sessions.get(player.getLowercaseNickname()).getEvent().completeAndCancel(this.askedKick);
         this.socialManager.broadcastMessage(player, Settings.IMP.MAIN.STRINGS.NOTIFY_WARN, this.keyboard);
       }
@@ -108,6 +109,7 @@ public class LimboAuthListener {
       SocialPlayer player = this.queryPlayer(dbField, id);
 
       if (player != null && this.sessions.containsKey(player.getLowercaseNickname())) {
+        this.addon.updateKeyboard(player);
         AuthSession authSession = this.sessions.get(player.getLowercaseNickname());
         if (this.auth2faWithoutPassword) {
           LimboPlayer limboPlayer = authSession.getPlayer();
@@ -118,8 +120,6 @@ public class LimboAuthListener {
         } else {
           authSession.getEvent().complete(TaskEvent.Result.NORMAL);
         }
-
-        this.socialManager.broadcastMessage(player, Settings.IMP.MAIN.STRINGS.NOTIFY_THANKS, this.keyboard);
       }
     });
 
